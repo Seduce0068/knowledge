@@ -41,7 +41,7 @@ sources:
 # Major Sections
 
 | Category | Topics | Local Path |
-|----------|--------|------------|
+| ---------- | -------- | ------------ |
 | **Hello World** | Basics, comments, formatted print | `rust-by-example/src/hello.rs` |
 | **Primitives** | Literals, tuples, arrays, slices | `rust-by-example/src/primitives.rs` |
 | **Custom Types** | Structs, enums, `use`, C-like enums | `rust-by-example/src/custom_types/` |
@@ -119,9 +119,9 @@ sources:
 
 # Related Concepts
 
-* [The Rustonomicon](/concepts/languages/rust-nomicon.md) — Unsafe operations chapter aligns with RBE `unsafe.rs`
-* [Async Programming in Rust](/concepts/languages/rust-async-book.md) — Async patterns in RBE `std/future.rs` (if present)
-* [Rust Advanced Skill](/skills/rust-advanced.md) — Agent skill aggregating all three
+- [The Rustonomicon](/concepts/languages/rust-nomicon.md) — Unsafe operations chapter aligns with RBE `unsafe.rs`
+- [Async Programming in Rust](/concepts/languages/rust-async-book.md) — Async patterns in RBE `std/future.rs` (if present)
+- [Rust Advanced Skill](/skills/rust-advanced.md) — Agent skill aggregating all three
 
 # Usage Guidance
 

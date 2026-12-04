@@ -40,7 +40,7 @@ The **Rustonomicon** is the official guide to writing **unsafe Rust** code. It c
 # Key Topics
 
 | Chapter | Focus | Local Path |
-|---------|-------|------------|
+| --------- | ------- | ------------ |
 | [Memory Layout](file://<home>/references/languages/rust-advanced/nomicon/src/memory-layout.md) | `#[repr(C)]`, alignment, niche optimization | `nomicon/src/memory-layout.md` |
 | [FFI](file://<home>/references/languages/rust-advanced/nomicon/src/ffi.md) | `extern "C"`, `c_char`, callbacks, destructors | `nomicon/src/ffi.md` |
 | [Concurrency](file://<home>/references/languages/rust-advanced/nomicon/src/concurrency.md) | `Send`/`Sync`, atomics, memory ordering | `nomicon/src/concurrency.md` |
@@ -70,7 +70,7 @@ The **Rustonomicon** is the official guide to writing **unsafe Rust** code. It c
 
 # Usage Guidance
 
-- **When to consult**: Implementing `unsafe` code, FFI bindings, custom allocators, lock-free data structures, or debugging UB.
-- **Authority**: `human-reviewed` once verified; currently `unverified` (no `verified` entries).
-- **Freshness**: `stale_after: 2027-04-14` — re-verify against upstream before then.
-- **Cross-reference**: Use `file://` paths for offline access; upstream URLs for canonical source.
+* **When to consult**: Implementing `unsafe` code, FFI bindings, custom allocators, lock-free data structures, or debugging UB.
+* **Authority**: `human-reviewed` once verified; currently `unverified` (no `verified` entries).
+* **Freshness**: `stale_after: 2027-04-14` — re-verify against upstream before then.
+* **Cross-reference**: Use `file://` paths for offline access; upstream URLs for canonical source.

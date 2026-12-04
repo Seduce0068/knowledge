@@ -5,7 +5,7 @@ The **Async Book** is the official guide to asynchronous programming in Rust. It
 # Key Chapters
 
 | Part | Chapter | Focus | Local Path |
-|------|---------|-------|------------|
+| ------ | --------- | ------- | ------------ |
 | **Getting Started** | 01 | Why async, basic concepts | `async-book/src/01_getting_started/` |
 | **Execution** | 02 | Executors, reactors, runtimes | `async-book/src/02_execution/` |
 | **Async/Await** | 03 | State machines, `async fn` desugaring | `async-book/src/03_async_await/` |
@@ -39,6 +39,7 @@ The **Async Book** is the official guide to asynchronous programming in Rust. It
 # Critical Concepts for Implementation
 
 ## `Future` Trait & State Machines
+
 ```rust
 // Core trait (from 03_async_await)
 trait Future {
@@ -46,15 +47,18 @@ trait Future {
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output>;
 }
 ```
+
 - `async fn` → anonymous state machine implementing `Future`
 - Each `.await` becomes a state transition point
 
 ## Pinning & `Unpin`
+
 ```rust
 // From 04_pinning
 struct Pin<P> { /* ... */ }
 trait Unpin { }
 ```
+
 - `Pin<&mut T>` guarantees `T` won't move in memory
 - Required for self-referential futures (async blocks capturing refs)
 - Most types are `Unpin` (safe to move); `!Unpin` requires `Pin`
@@ -66,9 +70,9 @@ trait Unpin { }
 
 # Related Concepts
 
-* [The Rustonomicon](/concepts/languages/rust-nomicon.md) — Unsafe foundations (pinning uses `unsafe`)
-* [Rust by Example](/concepts/languages/rust-by-example.md) — Practical async patterns
-* [Rust Advanced Skill](/skills/rust-advanced.md) — Agent skill aggregating all three
+- [The Rustonomicon](/concepts/languages/rust-nomicon.md) — Unsafe foundations (pinning uses `unsafe`)
+- [Rust by Example](/concepts/languages/rust-by-example.md) — Practical async patterns
+- [Rust Advanced Skill](/skills/rust-advanced.md) — Agent skill aggregating all three
 
 # Usage Guidance
 
