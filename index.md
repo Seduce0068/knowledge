@@ -23,13 +23,13 @@ This bundle organizes curated reference material from `~/references/` (read-only
 
 ### Languages & Runtimes
 
-* [Rust: The Rustonomicon](/concepts/languages/rust-nomicon.md) - Unsafe Rust, memory layout, FFI
-* [Rust: Async Programming](/concepts/languages/rust-async-book.md) - Async/await internals, executors, pinning
-* [Rust: By Example](/concepts/languages/rust-by-example.md) - Practical Rust patterns
+- [Rust: The Rustonomicon](/concepts/languages/rust-nomicon.md) - Unsafe Rust, memory layout, FFI
+- [Rust: Async Programming](/concepts/languages/rust-async-book.md) - Async/await internals, executors, pinning
+- [Rust: By Example](/concepts/languages/rust-by-example.md) - Practical Rust patterns
 
 ### Skills (Agent Definitions)
 
-* [Rust Advanced](/skills/rust-advanced.md) - Unsafe, async, practical Rust
+- [Rust Advanced](/skills/rust-advanced.md) - Unsafe, async, practical Rust
 
 ## Maintenance
 

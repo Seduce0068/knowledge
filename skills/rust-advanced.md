@@ -61,7 +61,7 @@ This skill aggregates three core Rust advanced references:
 # Local Mirror Paths
 
 | Reference | Local Mirror Path | Upstream |
-|-----------|-------------------|----------|
+| ----------- | ------------------- | ---------- |
 | Nomicon | `~/references/languages/rust-advanced/nomicon/src/` | github.com/rust-lang/nomicon |
 | Async Book | `~/references/languages/rust-advanced/async-book/src/` | github.com/rust-lang/async-book |
 | By Example | `~/references/languages/rust-advanced/rust-by-example/src/` | github.com/rust-lang/rust-by-example |
