@@ -13,6 +13,8 @@ jobs:
   validate:
     name: Validate OKF Bundle
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout knowledge bundle
         uses: actions/checkout@v4
@@ -30,7 +32,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          components: [clippy, rustfmt]
+          components: clippy, rustfmt
 
       - name: Install rust-script
         run: cargo install rust-script
@@ -70,6 +72,8 @@ jobs:
   sync-sources:
     name: Sync sources from references
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     steps:
       - name: Checkout knowledge bundle
