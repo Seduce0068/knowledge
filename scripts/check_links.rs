@@ -41,18 +41,37 @@ struct Frontmatter {
     sources: Option<Vec<SourceEntry>>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LinkCheckResult {
+    Valid,
+    Skipped,
+    Broken,
+}
+
 fn main() -> Result<()> {
     // Roots come from CLI arguments or environment variables; no host-specific
     // absolute path is embedded in the script.
-    let mut args = std::env::args_os().skip(1);
+    let mut skip_missing_references = false;
+    let mut positional: Vec<PathBuf> = Vec::new();
+    for arg in std::env::args_os().skip(1) {
+        if arg == "--skip-missing-references" {
+            skip_missing_references = true;
+        } else if arg.to_str().is_some_and(|s| s.starts_with('-')) {
+            anyhow::bail!("unknown option: {}", arg.to_string_lossy());
+        } else {
+            positional.push(PathBuf::from(arg));
+        }
+    }
+    if positional.len() > 2 {
+        anyhow::bail!("expected at most 2 positional arguments: [knowledge_root] [references_root]");
+    }
+    let mut args = positional.into_iter();
     let knowledge_root = args
         .next()
-        .map(PathBuf::from)
         .or_else(|| std::env::var_os("KNOWLEDGE_ROOT").map(PathBuf::from))
         .context("set KNOWLEDGE_ROOT or pass the knowledge root as the first argument")?;
     let references_root = args
         .next()
-        .map(PathBuf::from)
         .or_else(|| std::env::var_os("REFERENCES_ROOT").map(PathBuf::from))
         .unwrap_or_else(|| {
             knowledge_root
@@ -64,8 +83,10 @@ fn main() -> Result<()> {
     let mut scanned_files = 0;
     let mut total_links = 0;
     let mut valid_links = 0;
+    let mut skipped_links = 0;
     let mut broken_links = 0;
     let mut errors = Vec::new();
+    let mut skipped_notes = Vec::new();
 
     for entry in WalkDir::new(&knowledge_root)
         .into_iter()
@@ -95,11 +116,24 @@ fn main() -> Result<()> {
             for source in sources {
                 if source.resource.starts_with("file://") {
                     total_links += 1;
-                    match check_file_url(&source.resource, &references_root) {
-                        Ok(true) => {
+                    match check_file_url(
+                        &source.resource,
+                        &references_root,
+                        skip_missing_references,
+                    ) {
+                        Ok(LinkCheckResult::Valid) => {
                             valid_links += 1;
                         }
-                        Ok(false) => {
+                        Ok(LinkCheckResult::Skipped) => {
+                            skipped_links += 1;
+                            skipped_notes.push(format!(
+                                "⏭️  {}: {} -> {} (external references mirror unavailable)",
+                                rel_path.display(),
+                                source.id,
+                                source.resource
+                            ));
+                        }
+                        Ok(LinkCheckResult::Broken) => {
                             broken_links += 1;
                             errors.push(format!(
                                 "❌ {}: {} -> {}",
@@ -135,7 +169,17 @@ fn main() -> Result<()> {
     println!("\n=== Link Check Summary ===");
     println!("Total file:// links: {}", total_links);
     println!("✅ Valid: {}", valid_links);
+    if skipped_links > 0 {
+        println!("⏭️  Skipped: {}", skipped_links);
+    }
     println!("❌ Broken: {}", broken_links);
+
+    if !skipped_notes.is_empty() {
+        println!("\nSkipped links:");
+        for note in &skipped_notes {
+            println!("  {}", note);
+        }
+    }
 
     if !errors.is_empty() {
         println!("\nBroken links:");
@@ -163,10 +207,43 @@ fn extract_frontmatter(content: &str) -> Result<(String, String)> {
     Ok((frontmatter, body))
 }
 
-fn check_file_url(resource: &str, references_root: &Path) -> Result<bool> {
+fn check_file_url(
+    resource: &str,
+    references_root: &Path,
+    skip_missing_references: bool,
+) -> Result<LinkCheckResult> {
     let path_str = resource
         .strip_prefix("file://")
         .context("Not a file:// URL")?;
+
+    if let Some(rel_str) = path_str
+        .strip_prefix("<home>/references/")
+        .or_else(|| path_str.strip_prefix("~/references/"))
+    {
+        if rel_str.is_empty() {
+            anyhow::bail!("empty relative path after references prefix");
+        }
+        let rel_path = Path::new(rel_str);
+        if rel_path.components().any(|c| {
+            matches!(
+                c,
+                std::path::Component::ParentDir
+                    | std::path::Component::RootDir
+                    | std::path::Component::Prefix(_)
+            )
+        }) {
+            anyhow::bail!("invalid path component in reference link: {}", rel_str);
+        }
+        let absolute_path = references_root.join(rel_path);
+        if absolute_path.exists() {
+            return Ok(LinkCheckResult::Valid);
+        }
+        return Ok(if skip_missing_references {
+            LinkCheckResult::Skipped
+        } else {
+            LinkCheckResult::Broken
+        });
+    }
 
     let path = PathBuf::from(path_str);
     let absolute_path = if path.is_absolute() {
@@ -176,5 +253,9 @@ fn check_file_url(resource: &str, references_root: &Path) -> Result<bool> {
     };
 
     // Check if path exists (file or directory)
-    Ok(absolute_path.exists())
+    if absolute_path.exists() {
+        Ok(LinkCheckResult::Valid)
+    } else {
+        Ok(LinkCheckResult::Broken)
+    }
 }
