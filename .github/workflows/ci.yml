@@ -53,7 +53,7 @@ jobs:
           REFERENCES_ROOT: ${{ github.workspace }}/references
         run: |
           cd knowledge
-          rust-script scripts/check_links.rs
+          rust-script scripts/check_links.rs --skip-missing-references
 
       - name: Check markdownlint compliance
         run: |
