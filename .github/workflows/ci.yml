@@ -101,7 +101,7 @@ jobs:
           REFERENCES_ROOT: ${{ github.workspace }}/references
         run: |
           cd knowledge
-          rust-script scripts/sync_sources.rs
+          rust-script scripts/sync_sources.rs --skip-missing-references
 
       - name: Commit changes
         run: |

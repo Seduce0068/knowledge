@@ -3,12 +3,10 @@
 //! serde = { version = "1.0", features = ["derive"] }
 //! serde_yaml = "0.9"
 //! walkdir = "2"
-//! chrono = { version = "0.4", features = ["serde"] }
 //! anyhow = "1.0"
 //! ```
 
 use anyhow::{Context, Result};
-// use chrono::{DateTime, FixedOffset, Utc}; // reserved for future
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -61,18 +59,35 @@ struct Generated {
     at: String,
 }
 
+struct ResolvedSource {
+    path: PathBuf,
+    is_external_reference: bool,
+}
+
 fn main() -> Result<()> {
     // Roots come from CLI arguments or environment variables; no host-specific
     // absolute path is embedded in the script.
-    let mut args = std::env::args_os().skip(1);
+    let mut skip_missing_references = false;
+    let mut positional: Vec<PathBuf> = Vec::new();
+    for arg in std::env::args_os().skip(1) {
+        if arg == "--skip-missing-references" {
+            skip_missing_references = true;
+        } else if arg.to_str().is_some_and(|s| s.starts_with('-')) {
+            anyhow::bail!("unknown option: {}", arg.to_string_lossy());
+        } else {
+            positional.push(PathBuf::from(arg));
+        }
+    }
+    if positional.len() > 2 {
+        anyhow::bail!("expected at most 2 positional arguments: [knowledge_root] [references_root]");
+    }
+    let mut args = positional.into_iter();
     let knowledge_root = args
         .next()
-        .map(PathBuf::from)
         .or_else(|| std::env::var_os("KNOWLEDGE_ROOT").map(PathBuf::from))
         .context("set KNOWLEDGE_ROOT or pass the knowledge root as the first argument")?;
     let references_root = args
         .next()
-        .map(PathBuf::from)
         .or_else(|| std::env::var_os("REFERENCES_ROOT").map(PathBuf::from))
         .unwrap_or_else(|| {
             knowledge_root
@@ -83,6 +98,7 @@ fn main() -> Result<()> {
 
     let mut scanned_files = 0;
     let mut updated_count = 0;
+    let mut skipped_sources = 0;
     let mut error_count = 0;
 
     for entry in WalkDir::new(&knowledge_root)
@@ -102,13 +118,17 @@ fn main() -> Result<()> {
         }
         scanned_files += 1;
 
-        if let Err(e) = process_file(path, &references_root) {
-            // `{:#}` prints the full context chain, including the failing
-            // source id, instead of only the outermost context.
-            eprintln!("⚠️  {}: {:#}", rel_path.display(), e);
-            error_count += 1;
-        } else {
-            updated_count += 1;
+        match process_file(path, &references_root, skip_missing_references) {
+            Ok(skipped) => {
+                updated_count += 1;
+                skipped_sources += skipped;
+            }
+            Err(e) => {
+                // `{:#}` prints the full context chain, including the failing
+                // source id, instead of only the outermost context.
+                eprintln!("⚠️  {}: {:#}", rel_path.display(), e);
+                error_count += 1;
+            }
         }
     }
 
@@ -120,7 +140,14 @@ fn main() -> Result<()> {
         );
     }
 
-    println!("✅ Synced {} files, {} errors", updated_count, error_count);
+    if skipped_sources > 0 {
+        println!(
+            "✅ Synced {} files ({} skipped sources), {} errors",
+            updated_count, skipped_sources, error_count
+        );
+    } else {
+        println!("✅ Synced {} files, {} errors", updated_count, error_count);
+    }
 
     // Per-file failures must not be reported as a successful sync.
     if error_count > 0 {
@@ -130,7 +157,11 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-fn process_file(file_path: &Path, references_root: &Path) -> Result<()> {
+fn process_file(
+    file_path: &Path,
+    references_root: &Path,
+    skip_missing_references: bool,
+) -> Result<usize> {
     let content = fs::read_to_string(file_path)
         .with_context(|| format!("Reading {}", file_path.display()))?;
 
@@ -140,6 +171,7 @@ fn process_file(file_path: &Path, references_root: &Path) -> Result<()> {
         .with_context(|| format!("Parsing frontmatter in {}", file_path.display()))?;
 
     let mut modified = false;
+    let mut skipped_sources = 0;
 
     if let Some(sources) = &mut fm.sources {
         for source in sources.iter_mut() {
@@ -150,9 +182,30 @@ fn process_file(file_path: &Path, references_root: &Path) -> Result<()> {
             }
 
             let source_context = || format!("source {} ({})", source.id, source.resource);
+            let resolved =
+                resolve_file_url(&source.resource, references_root).with_context(source_context)?;
 
-            if let Some(new_modified) = fetch_git_last_modified(&source.resource, references_root)
-                .with_context(source_context)?
+            if !resolved.path.exists() {
+                if resolved.is_external_reference && skip_missing_references {
+                    println!(
+                        "⏭️  {}: {} -> {} (external references mirror unavailable)",
+                        file_path.display(),
+                        source.id,
+                        source.resource
+                    );
+                    skipped_sources += 1;
+                    continue;
+                }
+                anyhow::bail!(
+                    "source {} ({}): source path does not exist: {}",
+                    source.id,
+                    source.resource,
+                    resolved.path.display()
+                );
+            }
+
+            if let Some(new_modified) =
+                fetch_git_last_modified(&resolved.path).with_context(source_context)?
             {
                 if source.last_modified.as_deref() != Some(&new_modified) {
                     println!(
@@ -167,8 +220,8 @@ fn process_file(file_path: &Path, references_root: &Path) -> Result<()> {
             }
             // Optionally update usage_count from git log --oneline count.
             // Only update usage_count for local file:// sources, preserve upstream estimates.
-            if let Some(count) = fetch_git_usage_count(&source.resource, references_root)
-                .with_context(source_context)?
+            if let Some(count) =
+                fetch_git_usage_count(&resolved.path).with_context(source_context)?
             {
                 if source.usage_count != Some(count) {
                     source.usage_count = Some(count);
@@ -190,7 +243,7 @@ fn process_file(file_path: &Path, references_root: &Path) -> Result<()> {
         println!("✅ Updated: {}", file_path.display());
     }
 
-    Ok(())
+    Ok(skipped_sources)
 }
 
 /// Write `content` to `path` atomically.
@@ -252,15 +305,10 @@ fn extract_frontmatter(content: &str) -> Result<(String, String)> {
     Ok((frontmatter, body))
 }
 
-fn fetch_git_last_modified(resource: &str, references_root: &Path) -> Result<Option<String>> {
-    let path = resolve_file_url(resource, references_root)?;
-    if !path.exists() {
-        anyhow::bail!("source path does not exist: {}", path.display());
-    }
-
+fn fetch_git_last_modified(path: &Path) -> Result<Option<String>> {
     // Get the git repo root
-    let repo_root = find_git_root(&path)?;
-    let rel_path = path.strip_prefix(&repo_root).unwrap_or(&path);
+    let repo_root = find_git_root(path)?;
+    let rel_path = path.strip_prefix(&repo_root).unwrap_or(path);
 
     let output = Command::new("git")
         .arg("-C")
@@ -281,14 +329,9 @@ fn fetch_git_last_modified(resource: &str, references_root: &Path) -> Result<Opt
     Ok(None)
 }
 
-fn fetch_git_usage_count(resource: &str, references_root: &Path) -> Result<Option<u64>> {
-    let path = resolve_file_url(resource, references_root)?;
-    if !path.exists() {
-        anyhow::bail!("source path does not exist: {}", path.display());
-    }
-
-    let repo_root = find_git_root(&path)?;
-    let rel_path = path.strip_prefix(&repo_root).unwrap_or(&path);
+fn fetch_git_usage_count(path: &Path) -> Result<Option<u64>> {
+    let repo_root = find_git_root(path)?;
+    let rel_path = path.strip_prefix(&repo_root).unwrap_or(path);
 
     let output = Command::new("git")
         .arg("-C")
@@ -308,17 +351,45 @@ fn fetch_git_usage_count(resource: &str, references_root: &Path) -> Result<Optio
     Ok(None)
 }
 
-fn resolve_file_url(resource: &str, references_root: &Path) -> Result<PathBuf> {
-    if let Some(path_str) = resource.strip_prefix("file://") {
-        let path = PathBuf::from(path_str);
-        if path.is_absolute() {
-            Ok(path)
-        } else {
-            Ok(references_root.join(path))
+fn resolve_file_url(resource: &str, references_root: &Path) -> Result<ResolvedSource> {
+    let path_str = resource
+        .strip_prefix("file://")
+        .context("Not a file:// URL")?;
+
+    if let Some(rel_str) = path_str
+        .strip_prefix("<home>/references/")
+        .or_else(|| path_str.strip_prefix("~/references/"))
+    {
+        if rel_str.is_empty() {
+            anyhow::bail!("empty relative path after references prefix");
         }
-    } else {
-        Ok(references_root.join(resource))
+        let rel_path = Path::new(rel_str);
+        if rel_path.components().any(|c| {
+            matches!(
+                c,
+                std::path::Component::ParentDir
+                    | std::path::Component::RootDir
+                    | std::path::Component::Prefix(_)
+            )
+        }) {
+            anyhow::bail!("invalid path component in reference link: {}", rel_str);
+        }
+        return Ok(ResolvedSource {
+            path: references_root.join(rel_path),
+            is_external_reference: true,
+        });
     }
+
+    let path = PathBuf::from(path_str);
+    let absolute_path = if path.is_absolute() {
+        path
+    } else {
+        references_root.join(path)
+    };
+    Ok(ResolvedSource {
+        path: absolute_path,
+        is_external_reference: false,
+    })
 }
 
 fn find_git_root(path: &Path) -> Result<PathBuf> {
