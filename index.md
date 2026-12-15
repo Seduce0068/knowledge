@@ -35,5 +35,9 @@ This bundle organizes curated reference material from `~/references/` (read-only
 
 - **Source mirrors**: `~/references/` (updated via `git pull --ff-only`)
 - **Bundle updates**: Edit concepts in `~/knowledge/`, commit to this repo
-- **Sync script**: `rust-script sync_sources.rs` updates `sources.last_modified` from mirrors
+- **Sync script**: `rust-script scripts/sync_sources.rs` updates `sources.last_modified` from mirrors
 - **Link check**: CI validates `file://` paths in `sources.resource` exist
+
+## ライセンス
+
+`AGPL-3.0-or-later`（[LICENSE](LICENSE) を参照）。

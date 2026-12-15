@@ -1,7 +1,7 @@
 ---
 type: Playbook
 title: "knowledge / references の RAG 版"
-description: "~/knowledge と ~/references を検索可能にするためのコーパス、評価クエリ、再現手順。"
+description: "~/knowledge を検索可能にする（references は混ぜない。後述）ためのコーパス、評価クエリ、再現手順。"
 tags:
   - rag
   - knowledge-management
@@ -26,7 +26,7 @@ stale_after: "2027-02-28T00:00:00+09:00"
 | `corpus/` | frontmatter を除いた本文（4 ファイル / 56 チャンク） |
 | `manifest.json` | OKF メタデータ（type / title / tags / stale_after / verified / sources） |
 | `qrels.json` | 評価用クエリ（簡易 3 件 + held-out 6 件） |
-| `eval-results.json` | 4 モードの評価結果 |
+| `eval-results.json` | 4 モードの評価結果 |（ローカル生成・未追跡）
 | `build_corpus.py` | 元文書から `corpus/` と `manifest.json` を再生成する |
 
 `index.md` / `log.md` / `todo.md` / `AGENTS.md` / `inbox/` は検索対象外。
@@ -50,7 +50,7 @@ export RAG_EMBED_PREFIX_PASSAGE='文章: '
 python3 ingest.py
 python3 query.py 'Pin<&mut Self> が必要な理由は？' --mode hybrid --json
 python3 evaluate.py --qrels ~/knowledge/rag/qrels.json \
-  --output ~/knowledge/rag/eval-results.json
+  --output ~/knowledge/rag/eval-results.json（ローカル生成・未追跡）
 ```
 
 `RAG_ALLOW_EXTERNAL_CORPUS=1` はリポジトリ配下以外のコーパスを使うための明示的な許可。

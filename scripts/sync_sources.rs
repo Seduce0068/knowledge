@@ -218,16 +218,8 @@ fn process_file(
                     modified = true;
                 }
             }
-            // Optionally update usage_count from git log --oneline count.
-            // Only update usage_count for local file:// sources, preserve upstream estimates.
-            if let Some(count) =
-                fetch_git_usage_count(&resolved.path).with_context(source_context)?
-            {
-                if source.usage_count != Some(count) {
-                    source.usage_count = Some(count);
-                    modified = true;
-                }
-            }
+            // usage_count は利用実績メタデータのため同期では更新しない
+            // （git コミット数で上書きすると利用実績が失われる）。
         }
     }
 
