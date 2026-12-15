@@ -1,6 +1,7 @@
 name: OKF Bundle CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, master]
   pull_request:
@@ -17,35 +18,36 @@ jobs:
       contents: read
     steps:
       - name: Checkout knowledge bundle
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           path: knowledge
 
       - name: Checkout references (shallow)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           repository: ${{ github.repository }}
           path: references
           # Note: references/ is separate; in real setup, this would be a separate repo or artifact
           # For now, we assume references/ is available or we skip file:// checks that need it
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
         with:
           components: clippy, rustfmt
 
       - name: Install rust-script
-        run: cargo install rust-script
+        run: cargo install rust-script --version 0.36.0 --locked
 
       - name: Cache cargo
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: |
-            ~/.cargo/bin
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-rustscript-0.36.0-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Validate frontmatter syntax
         env:
@@ -53,13 +55,13 @@ jobs:
           REFERENCES_ROOT: ${{ github.workspace }}/references
         run: |
           cd knowledge
-          rust-script scripts/check_links.rs --skip-missing-references
+          rust-script scripts/check_links.rs
 
       - name: Check markdownlint compliance
         run: |
           cd knowledge
           # Check all .md files for markdownlint compliance
-          npx -y markdownlint-cli "**/*.md" --config .markdownlint.json
+          npx -y markdownlint-cli@0.49.1 "**/*.md" --config .markdownlint.json
 
       - name: Verify OKF conformance
         env:
@@ -77,23 +79,23 @@ jobs:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     steps:
       - name: Checkout knowledge bundle
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: knowledge
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Checkout references
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ github.repository }}
           path: references
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
 
       - name: Install rust-script
-        run: cargo install rust-script
+        run: cargo install rust-script --version 0.36.0 --locked
 
       - name: Run sync_sources
         env:
