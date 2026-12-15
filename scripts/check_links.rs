@@ -68,11 +68,19 @@ fn main() -> Result<()> {
     let mut args = positional.into_iter();
     let knowledge_root = args
         .next()
-        .or_else(|| std::env::var_os("KNOWLEDGE_ROOT").map(PathBuf::from))
+        .or_else(|| {
+            std::env::var_os("KNOWLEDGE_ROOT")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        })
         .context("set KNOWLEDGE_ROOT or pass the knowledge root as the first argument")?;
     let references_root = args
         .next()
-        .or_else(|| std::env::var_os("REFERENCES_ROOT").map(PathBuf::from))
+        .or_else(|| {
+            std::env::var_os("REFERENCES_ROOT")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        })
         .unwrap_or_else(|| {
             knowledge_root
                 .parent()
@@ -91,7 +99,7 @@ fn main() -> Result<()> {
     for entry in WalkDir::new(&knowledge_root)
         .into_iter()
         .filter_map(|e| e.ok())
-        .filter(|e| e.path().extension().map_or(false, |ext| ext == "md"))
+        .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|ext| ext == "md"))
     {
         let path = entry.path();
         let rel_path = path.strip_prefix(&knowledge_root)?;
@@ -193,6 +201,7 @@ fn main() -> Result<()> {
 }
 
 fn extract_frontmatter(content: &str) -> Result<(String, String)> {
+    let content = content.strip_prefix('\u{feff}').unwrap_or(content);
     let lines: Vec<&str> = content.lines().collect();
     if lines.is_empty() || lines[0] != "---" {
         return Ok((String::new(), content.to_string()));

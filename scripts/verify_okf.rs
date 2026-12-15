@@ -43,7 +43,11 @@ fn main() -> Result<()> {
     let knowledge_root = std::env::args_os()
         .nth(1)
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("KNOWLEDGE_ROOT").map(PathBuf::from))
+        .or_else(|| {
+            std::env::var_os("KNOWLEDGE_ROOT")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        })
         .context("set KNOWLEDGE_ROOT or pass the knowledge root as the first argument")?;
 
     let mut total_files = 0;
@@ -53,7 +57,7 @@ fn main() -> Result<()> {
     for entry in WalkDir::new(&knowledge_root)
         .into_iter()
         .filter_map(|e| e.ok())
-        .filter(|e| e.path().extension().map_or(false, |ext| ext == "md"))
+        .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|ext| ext == "md"))
     {
         let path = entry.path();
         let rel_path = path.strip_prefix(&knowledge_root)?;
@@ -243,6 +247,7 @@ fn main() -> Result<()> {
 }
 
 fn extract_frontmatter(content: &str) -> Result<(String, String)> {
+    let content = content.strip_prefix('\u{feff}').unwrap_or(content);
     let lines: Vec<&str> = content.lines().collect();
     if lines.is_empty() || lines[0] != "---" {
         return Ok((String::new(), content.to_string()));
