@@ -37,6 +37,19 @@ struct Generated {
     at: String,
 }
 
+
+/// file:// URL を解決する。`<home>/references/` と `~/references/` プレフィックスは
+/// REFERENCES_ROOT 配下へ解決し、その他の形式は従来どおりそのまま使う（check_links と同一規則）。
+fn resolve_file_url(path_str: &str, references_root: &std::path::Path) -> PathBuf {
+    if let Some(rel) = path_str
+        .strip_prefix("<home>/references/")
+        .or_else(|| path_str.strip_prefix("~/references/"))
+    {
+        return references_root.join(rel);
+    }
+    PathBuf::from(path_str)
+}
+
 fn main() -> Result<()> {
     // Root comes from the first CLI argument or KNOWLEDGE_ROOT; no host-specific
     // absolute path is embedded in the script.
@@ -45,6 +58,10 @@ fn main() -> Result<()> {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("KNOWLEDGE_ROOT").map(PathBuf::from))
         .context("set KNOWLEDGE_ROOT or pass the knowledge root as the first argument")?;
+
+    let references_root = std::env::var_os("REFERENCES_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| knowledge_root.join("../references"));
 
     let mut total_files = 0;
     let mut errors = Vec::new();
@@ -184,7 +201,7 @@ fn main() -> Result<()> {
                 }) {
                     if resource_val.starts_with("file://") {
                         let path_str = resource_val.strip_prefix("file://").unwrap();
-                        let check_path = PathBuf::from(path_str);
+                        let check_path = resolve_file_url(path_str, &references_root);
                         if !check_path.exists() {
                             warnings.push(format!(
                                 "{} : sources[{}].resource '{}' not found locally",
