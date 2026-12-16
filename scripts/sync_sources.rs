@@ -8,7 +8,7 @@
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -51,9 +51,9 @@ struct Frontmatter {
     verified: Option<serde_yaml::Value>,
     stale_after: Option<String>,
     sources: Option<Vec<SourceEntry>>,
-    // Allow extra fields
+    // Allow extra fields in deterministic key order on rewrite
     #[serde(flatten)]
-    extra: HashMap<String, serde_yaml::Value>,
+    extra: BTreeMap<String, serde_yaml::Value>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -87,11 +87,19 @@ fn main() -> Result<()> {
     let mut args = positional.into_iter();
     let knowledge_root = args
         .next()
-        .or_else(|| std::env::var_os("KNOWLEDGE_ROOT").map(PathBuf::from))
+        .or_else(|| {
+            std::env::var_os("KNOWLEDGE_ROOT")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        })
         .context("set KNOWLEDGE_ROOT or pass the knowledge root as the first argument")?;
     let references_root = args
         .next()
-        .or_else(|| std::env::var_os("REFERENCES_ROOT").map(PathBuf::from))
+        .or_else(|| {
+            std::env::var_os("REFERENCES_ROOT")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        })
         .unwrap_or_else(|| {
             knowledge_root
                 .parent()
@@ -105,9 +113,10 @@ fn main() -> Result<()> {
     let mut error_count = 0;
 
     for entry in WalkDir::new(&knowledge_root)
+        .sort_by_file_name()
         .into_iter()
         .filter_map(|e| e.ok())
-        .filter(|e| e.path().extension().map_or(false, |ext| ext == "md"))
+        .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|ext| ext == "md"))
     {
         let path = entry.path();
         let rel_path = path.strip_prefix(&knowledge_root)?;
@@ -286,6 +295,7 @@ fn write_atomic(path: &Path, content: &str) -> Result<()> {
 }
 
 fn extract_frontmatter(content: &str) -> Result<(String, String)> {
+    let content = content.strip_prefix('\u{feff}').unwrap_or(content);
     let lines: Vec<&str> = content.lines().collect();
     if lines.is_empty() || lines[0] != "---" {
         return Ok((String::new(), content.to_string()));
@@ -324,26 +334,19 @@ fn fetch_git_last_modified(path: &Path) -> Result<Option<String>> {
     Ok(None)
 }
 
-fn fetch_git_usage_count(path: &Path) -> Result<Option<u64>> {
-    let repo_root = find_git_root(path)?;
-    let rel_path = path.strip_prefix(&repo_root).unwrap_or(path);
-
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(&repo_root)
-        .arg("log")
-        .arg("--oneline")
-        .arg("--")
-        .arg(rel_path)
-        .output()?;
-
-    if output.status.success() {
-        let count = String::from_utf8_lossy(&output.stdout).lines().count() as u64;
-        if count > 0 {
-            return Ok(Some(count));
+fn ensure_contained(candidate: &Path, references_root: &Path, label: &str) -> Result<()> {
+    if candidate.exists() {
+        let canon = candidate
+            .canonicalize()
+            .with_context(|| format!("canonicalizing reference link: {}", label))?;
+        let root_canon = references_root
+            .canonicalize()
+            .with_context(|| format!("canonicalizing references root: {}", references_root.display()))?;
+        if !canon.starts_with(&root_canon) {
+            anyhow::bail!("reference link escapes references root: {}", label);
         }
     }
-    Ok(None)
+    Ok(())
 }
 
 fn resolve_file_url(resource: &str, references_root: &Path) -> Result<ResolvedSource> {
@@ -351,31 +354,25 @@ fn resolve_file_url(resource: &str, references_root: &Path) -> Result<ResolvedSo
         .strip_prefix("file://")
         .context("Not a file:// URL")?;
 
-    if let Some(rel_str) = path_str
+    let (rel_str, is_external_reference) = match path_str
         .strip_prefix("<home>/references/")
         .or_else(|| path_str.strip_prefix("~/references/"))
     {
-        if rel_str.is_empty() {
-            anyhow::bail!("empty relative path after references prefix");
+        Some(rel) => {
+            if rel.is_empty() {
+                anyhow::bail!("empty relative path after references prefix");
+            }
+            (rel, true)
         }
-        let rel_path = Path::new(rel_str);
-        if rel_path.components().any(|c| {
-            matches!(
-                c,
-                std::path::Component::ParentDir
-                    | std::path::Component::RootDir
-                    | std::path::Component::Prefix(_)
-            )
-        }) {
-            anyhow::bail!("invalid path component in reference link: {}", rel_str);
+        None => {
+            if path_str.is_empty() {
+                anyhow::bail!("empty path in reference link");
+            }
+            (path_str, false)
         }
-        return Ok(ResolvedSource {
-            path: references_root.join(rel_path),
-            is_external_reference: true,
-        });
-    }
+    };
 
-    let rel_path = Path::new(path_str);
+    let rel_path = Path::new(rel_str);
     if rel_path.is_absolute()
         || rel_path.components().any(|c| {
             matches!(
@@ -386,19 +383,15 @@ fn resolve_file_url(resource: &str, references_root: &Path) -> Result<ResolvedSo
             )
         })
     {
-        anyhow::bail!("invalid path component in reference link: {}", path_str);
+        anyhow::bail!("invalid path component in reference link: {}", rel_str);
     }
+
     let absolute_path = references_root.join(rel_path);
-    if absolute_path.exists()
-        && let (Ok(canon), Ok(root_canon)) =
-            (absolute_path.canonicalize(), references_root.canonicalize())
-        && !canon.starts_with(&root_canon)
-    {
-        anyhow::bail!("reference link escapes references root: {}", path_str);
-    }
+    ensure_contained(&absolute_path, references_root, rel_str)?;
+
     Ok(ResolvedSource {
         path: absolute_path,
-        is_external_reference: false,
+        is_external_reference,
     })
 }
 

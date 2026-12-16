@@ -35,7 +35,7 @@ def discover_sources() -> list[str]:
         for path in sorted(root.rglob("*.md")):
             if path.name in RESERVED_BASENAMES:
                 continue
-            found.append(str(path.relative_to(KNOWLEDGE_ROOT)))
+            found.append(path.relative_to(KNOWLEDGE_ROOT).as_posix())
     return found
 
 
@@ -58,6 +58,8 @@ LOCAL_USER = Path.home().name
 
 def sanitize(text: str) -> str:
     """公開リポジトリ向けにローカル識別子をプレースホルダへ置換する。"""
+    if not LOCAL_USER:
+        return text
     return (
         text.replace(f"/home/{LOCAL_USER}", "<home>")
         .replace(f"human:{LOCAL_USER}", "human:<user>")
@@ -66,7 +68,7 @@ def sanitize(text: str) -> str:
 
 def split_frontmatter(path: Path) -> tuple[dict, str]:
     """OKF frontmatter と本文を分離する。"""
-    text = path.read_text(encoding="utf-8")
+    text = path.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
     if not text.startswith("---\n"):
         return {}, text
     end = text.find("\n---\n", 4)
