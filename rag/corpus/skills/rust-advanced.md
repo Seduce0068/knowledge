@@ -10,17 +10,17 @@
 
 This skill aggregates three core Rust advanced references:
 
-1. **[The Rustonomicon](/concepts/languages/rust-nomicon.md)** (`type: Reference`)
+1. **[The Rustonomicon](../concepts/languages/rust-nomicon.md)** (`type: Reference`)
    - Unsafe Rust semantics, memory layout, FFI, concurrency primitives
    - Source: `~/references/languages/rust-advanced/nomicon/`
    - Key chapters: Memory Layout, FFI, Concurrency, Vec, Arc
 
-2. **[Async Programming in Rust](/concepts/languages/rust-async-book.md)** (`type: Reference`)
+2. **[Async Programming in Rust](../concepts/languages/rust-async-book.md)** (`type: Reference`)
    - Async/await transformation, executors, `Future` trait, pinning
    - Source: `~/references/languages/rust-advanced/async-book/`
    - Key chapters: Executor design, Waker, Pin, Stream
 
-3. **[Rust by Example](/concepts/languages/rust-by-example.md)** (`type: Reference`)
+3. **[Rust by Example](../concepts/languages/rust-by-example.md)** (`type: Reference`)
    - Runnable examples for standard library, traits, error handling, testing
    - Source: `~/references/languages/rust-advanced/rust-by-example/`
    - Key sections: Flow control, Traits, Std types, Error handling

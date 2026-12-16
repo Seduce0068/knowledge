@@ -29,9 +29,9 @@ The **Rustonomicon** is the official guide to writing **unsafe Rust** code. It c
 
 # Related Concepts
 
-* [Rust Async Book](/concepts/languages/rust-async-book.md) — Async/await internals, executors, pinning
-* [Rust by Example](/concepts/languages/rust-by-example.md) — Practical patterns, runnable snippets
-* [Rust Advanced Skill](/skills/rust-advanced.md) — Agent skill aggregating all three Rust references
+* [Rust Async Book](rust-async-book.md) — Async/await internals, executors, pinning
+* [Rust by Example](rust-by-example.md) — Practical patterns, runnable snippets
+* [Rust Advanced Skill](../../skills/rust-advanced.md) — Agent skill aggregating all three Rust references
 
 # Usage Guidance
 

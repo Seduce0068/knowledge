@@ -119,9 +119,9 @@ sources:
 
 # Related Concepts
 
-- [The Rustonomicon](/concepts/languages/rust-nomicon.md) — Unsafe operations chapter aligns with RBE `unsafe.rs`
-- [Async Programming in Rust](/concepts/languages/rust-async-book.md) — Async patterns in RBE `std/future.rs` (if present)
-- [Rust Advanced Skill](/skills/rust-advanced.md) — Agent skill aggregating all three
+- [The Rustonomicon](rust-nomicon.md) — Unsafe operations chapter aligns with RBE `unsafe.rs`
+- [Async Programming in Rust](rust-async-book.md) — Async patterns in RBE `std/future.rs` (if present)
+- [Rust Advanced Skill](../../skills/rust-advanced.md) — Agent skill aggregating all three
 
 # Usage Guidance
 
