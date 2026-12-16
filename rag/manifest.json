@@ -1,44 +1,5 @@
 [
   {
-    "source": "concepts/languages/rust-nomicon.md",
-    "type": "Reference",
-    "title": "The Rustonomicon: Unsafe Rust Guide",
-    "description": "Official guide to unsafe Rust, memory layout, FFI, and concurrency primitives.",
-    "tags": [
-      "rust",
-      "unsafe",
-      "memory",
-      "ffi",
-      "concurrency",
-      "advanced",
-      "reference"
-    ],
-    "status": "stable",
-    "stale_after": "2027-04-14T00:00:00+09:00",
-    "verified": [],
-    "sources": [
-      {
-        "id": "rust-lang-nomicon-local",
-        "resource": "file://<home>/references/languages/rust-advanced/nomicon/src/",
-        "title": "Rustonomicon Source (local mirror)",
-        "author": "team:rust-lang",
-        "last_modified": "2026-02-27T23:27:18Z",
-        "usage_count": 1,
-        "usage_window": {
-          "from": "2026-01-01T00:00:00Z",
-          "to": "2026-12-31T00:00:00Z"
-        }
-      },
-      {
-        "id": "rust-lang-nomicon-upstream",
-        "resource": "https://github.com/rust-lang/nomicon",
-        "title": "Rustonomicon Upstream Repository",
-        "author": "team:rust-lang",
-        "last_modified": "2026-02-27T23:27:18+00:00"
-      }
-    ]
-  },
-  {
     "source": "concepts/languages/rust-async-book.md",
     "type": "Reference",
     "title": "Async Programming in Rust",
@@ -120,6 +81,45 @@
     ]
   },
   {
+    "source": "concepts/languages/rust-nomicon.md",
+    "type": "Reference",
+    "title": "The Rustonomicon: Unsafe Rust Guide",
+    "description": "Official guide to unsafe Rust, memory layout, FFI, and concurrency primitives.",
+    "tags": [
+      "rust",
+      "unsafe",
+      "memory",
+      "ffi",
+      "concurrency",
+      "advanced",
+      "reference"
+    ],
+    "status": "stable",
+    "stale_after": "2027-04-14T00:00:00+09:00",
+    "verified": [],
+    "sources": [
+      {
+        "id": "rust-lang-nomicon-local",
+        "resource": "file://<home>/references/languages/rust-advanced/nomicon/src/",
+        "title": "Rustonomicon Source (local mirror)",
+        "author": "team:rust-lang",
+        "last_modified": "2026-02-27T23:27:18Z",
+        "usage_count": 1,
+        "usage_window": {
+          "from": "2026-01-01T00:00:00Z",
+          "to": "2026-12-31T00:00:00Z"
+        }
+      },
+      {
+        "id": "rust-lang-nomicon-upstream",
+        "resource": "https://github.com/rust-lang/nomicon",
+        "title": "Rustonomicon Upstream Repository",
+        "author": "team:rust-lang",
+        "last_modified": "2026-02-27T23:27:18+00:00"
+      }
+    ]
+  },
+  {
     "source": "skills/rust-advanced.md",
     "type": "Skill",
     "title": "Rust Advanced Implementation Reference",
@@ -140,21 +140,21 @@
         "id": "rust-nomicon",
         "resource": "/concepts/languages/rust-nomicon.md",
         "title": "The Rustonomicon Concept",
-        "author": "human:<user>",
+        "author": "role:maintainer",
         "last_modified": "2026-10-14T00:00:00+09:00"
       },
       {
         "id": "rust-async-book",
         "resource": "/concepts/languages/rust-async-book.md",
         "title": "Async Programming in Rust Concept",
-        "author": "human:<user>",
+        "author": "role:maintainer",
         "last_modified": "2026-10-14T00:00:00+09:00"
       },
       {
         "id": "rust-by-example",
         "resource": "/concepts/languages/rust-by-example.md",
         "title": "Rust by Example Concept",
-        "author": "human:<user>",
+        "author": "role:maintainer",
         "last_modified": "2026-10-14T00:00:00+09:00"
       },
       {

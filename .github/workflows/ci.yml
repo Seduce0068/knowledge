@@ -71,6 +71,19 @@ jobs:
           cd knowledge
           rust-script scripts/verify_okf.rs
 
+      - name: Install PyYAML for corpus check
+        run: python3 -m pip install --quiet pyyaml
+
+      - name: Check RAG corpus is up to date
+        run: |
+          cd knowledge
+          python3 rag/build_corpus.py
+          if [ -n "$(git status --porcelain rag/)" ]; then
+            echo "::error::rag/ is stale; run python3 rag/build_corpus.py and commit the result"
+            git status --porcelain rag/
+            exit 1
+          fi
+
   sync-sources:
     name: Sync sources from references
     runs-on: ubuntu-latest

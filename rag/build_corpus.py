@@ -21,12 +21,22 @@ CORPUS_ROOT = RAG_ROOT / "corpus"
 
 # 正本と写しを混ぜないため、references/ は対象外。
 # index/log/todo/AGENTS/inbox はナビゲーション・運用ルールなので除外。
-SOURCES = (
-    "concepts/languages/rust-nomicon.md",
-    "concepts/languages/rust-async-book.md",
-    "concepts/languages/rust-by-example.md",
-    "skills/rust-advanced.md",
-)
+RESERVED_BASENAMES = {"index.md", "log.md"}
+SOURCE_BASES = ("concepts", "skills")
+
+
+def discover_sources() -> list[str]:
+    """concepts/ と skills/ の概念文書をすべて発見する（予約ファイルは除く）。"""
+    found: list[str] = []
+    for base in SOURCE_BASES:
+        root = KNOWLEDGE_ROOT / base
+        if not root.is_dir():
+            continue
+        for path in sorted(root.rglob("*.md")):
+            if path.name in RESERVED_BASENAMES:
+                continue
+            found.append(str(path.relative_to(KNOWLEDGE_ROOT)))
+    return found
 
 
 class LiteralDateLoader(yaml.SafeLoader):
@@ -69,8 +79,13 @@ def split_frontmatter(path: Path) -> tuple[dict, str]:
 
 def main() -> int:
     CORPUS_ROOT.mkdir(parents=True, exist_ok=True)
+    sources = discover_sources()
+    existing = {str(p.relative_to(CORPUS_ROOT)) for p in CORPUS_ROOT.rglob("*.md")}
+    for stale in sorted(existing - set(sources)):
+        (CORPUS_ROOT / stale).unlink()
+        print(f"removed stale corpus file: {stale}")
     manifest: list[dict] = []
-    for rel in SOURCES:
+    for rel in sources:
         src = KNOWLEDGE_ROOT / rel
         meta, body = split_frontmatter(src)
         dest = CORPUS_ROOT / rel
