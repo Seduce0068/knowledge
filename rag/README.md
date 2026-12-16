@@ -50,7 +50,7 @@ export RAG_EMBED_PREFIX_PASSAGE='文章: '
 python3 ingest.py
 python3 query.py 'Pin<&mut Self> が必要な理由は？' --mode hybrid --json
 python3 evaluate.py --qrels ~/knowledge/rag/qrels.json \
-  --output ~/knowledge/rag/eval-results.json（ローカル生成・未追跡）
+  --output ~/knowledge/rag/eval-results.json  # ローカル生成・未追跡
 ```
 
 `RAG_ALLOW_EXTERNAL_CORPUS=1` はリポジトリ配下以外のコーパスを使うための明示的な許可。
