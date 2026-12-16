@@ -218,16 +218,8 @@ fn process_file(
                     modified = true;
                 }
             }
-            // Optionally update usage_count from git log --oneline count.
-            // Only update usage_count for local file:// sources, preserve upstream estimates.
-            if let Some(count) =
-                fetch_git_usage_count(&resolved.path).with_context(source_context)?
-            {
-                if source.usage_count != Some(count) {
-                    source.usage_count = Some(count);
-                    modified = true;
-                }
-            }
+            // usage_count は利用実績メタデータのため同期では更新しない
+            // （git コミット数で上書きすると利用実績が失われる）。
         }
     }
 
@@ -380,12 +372,27 @@ fn resolve_file_url(resource: &str, references_root: &Path) -> Result<ResolvedSo
         });
     }
 
-    let path = PathBuf::from(path_str);
-    let absolute_path = if path.is_absolute() {
-        path
-    } else {
-        references_root.join(path)
-    };
+    let rel_path = Path::new(path_str);
+    if rel_path.is_absolute()
+        || rel_path.components().any(|c| {
+            matches!(
+                c,
+                std::path::Component::ParentDir
+                    | std::path::Component::RootDir
+                    | std::path::Component::Prefix(_)
+            )
+        })
+    {
+        anyhow::bail!("invalid path component in reference link: {}", path_str);
+    }
+    let absolute_path = references_root.join(rel_path);
+    if absolute_path.exists()
+        && let (Ok(canon), Ok(root_canon)) =
+            (absolute_path.canonicalize(), references_root.canonicalize())
+        && !canon.starts_with(&root_canon)
+    {
+        anyhow::bail!("reference link escapes references root: {}", path_str);
+    }
     Ok(ResolvedSource {
         path: absolute_path,
         is_external_reference: false,
