@@ -26,7 +26,7 @@ stale_after: "2027-02-28T00:00:00+09:00"
 | `corpus/` | frontmatter を除いた本文（4 ファイル / 56 チャンク） |
 | `manifest.json` | OKF メタデータ（type / title / tags / stale_after / verified / sources） |
 | `qrels.json` | 評価用クエリ（簡易 3 件 + held-out 6 件） |
-| `eval-results.json` | 4 モードの評価結果 |（ローカル生成・未追跡）
+| `eval-results.json` | 4 モードの評価結果（ローカル生成・未追跡） |
 | `build_corpus.py` | 元文書から `corpus/` と `manifest.json` を再生成する |
 
 `index.md` / `log.md` / `todo.md` / `AGENTS.md` / `inbox/` は検索対象外。
