@@ -261,12 +261,14 @@ fn check_file_url(
     let absolute_path = references_root.join(rel_path);
 
     // symlink containment: a resolvable target must stay under the root.
-    if absolute_path.exists()
-        && let (Ok(canon), Ok(root_canon)) =
+    if absolute_path.exists() {
+        if let (Ok(canon), Ok(root_canon)) =
             (absolute_path.canonicalize(), references_root.canonicalize())
-        && !canon.starts_with(&root_canon)
-    {
-        return Ok(LinkCheckResult::Broken);
+        {
+            if !canon.starts_with(&root_canon) {
+                return Ok(LinkCheckResult::Broken);
+            }
+        }
     }
 
     // Check if path exists (file or directory)
