@@ -8,7 +8,7 @@
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -27,6 +27,9 @@ struct SourceEntry {
     usage_count: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     usage_window: Option<UsageWindow>,
+    // 未知キーを round-trip で保持する（書き戻し時に黙って落とさない）。
+    #[serde(flatten)]
+    extra: BTreeMap<String, serde_yaml::Value>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
