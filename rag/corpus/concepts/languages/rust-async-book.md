@@ -70,9 +70,9 @@ trait Unpin { }
 
 # Related Concepts
 
-- [The Rustonomicon](/concepts/languages/rust-nomicon.md) — Unsafe foundations (pinning uses `unsafe`)
-- [Rust by Example](/concepts/languages/rust-by-example.md) — Practical async patterns
-- [Rust Advanced Skill](/skills/rust-advanced.md) — Agent skill aggregating all three
+- [The Rustonomicon](rust-nomicon.md) — Unsafe foundations (pinning uses `unsafe`)
+- [Rust by Example](rust-by-example.md) — Practical async patterns
+- [Rust Advanced Skill](../../skills/rust-advanced.md) — Agent skill aggregating all three
 
 # Usage Guidance
 

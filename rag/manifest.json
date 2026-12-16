@@ -140,21 +140,21 @@
         "id": "rust-nomicon",
         "resource": "/concepts/languages/rust-nomicon.md",
         "title": "The Rustonomicon Concept",
-        "author": "human:<user>",
+        "author": "role:maintainer",
         "last_modified": "2026-10-14T00:00:00+09:00"
       },
       {
         "id": "rust-async-book",
         "resource": "/concepts/languages/rust-async-book.md",
         "title": "Async Programming in Rust Concept",
-        "author": "human:<user>",
+        "author": "role:maintainer",
         "last_modified": "2026-10-14T00:00:00+09:00"
       },
       {
         "id": "rust-by-example",
         "resource": "/concepts/languages/rust-by-example.md",
         "title": "Rust by Example Concept",
-        "author": "human:<user>",
+        "author": "role:maintainer",
         "last_modified": "2026-10-14T00:00:00+09:00"
       },
       {
