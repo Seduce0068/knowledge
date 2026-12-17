@@ -10,6 +10,12 @@ on:
     # Weekly check for link rot
     - cron: '0 6 * * 1'
 
+permissions: {}
+
+concurrency:
+  group: okf-bundle-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     name: Validate OKF Bundle
@@ -100,6 +106,7 @@ jobs:
       - name: Checkout references
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           repository: ${{ github.repository }}
           path: references
           token: ${{ secrets.GITHUB_TOKEN }}

@@ -97,6 +97,7 @@ fn main() -> Result<()> {
     let mut skipped_notes = Vec::new();
 
     for entry in WalkDir::new(&knowledge_root)
+        .sort_by_file_name()
         .into_iter()
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|ext| ext == "md"))
@@ -225,36 +226,25 @@ fn check_file_url(
         .strip_prefix("file://")
         .context("Not a file:// URL")?;
 
-    if let Some(rel_str) = path_str
+    let (rel_str, is_external_reference) = match path_str
         .strip_prefix("<home>/references/")
         .or_else(|| path_str.strip_prefix("~/references/"))
     {
-        if rel_str.is_empty() {
-            anyhow::bail!("empty relative path after references prefix");
+        Some(rel) => {
+            if rel.is_empty() {
+                anyhow::bail!("empty relative path after references prefix");
+            }
+            (rel, true)
         }
-        let rel_path = Path::new(rel_str);
-        if rel_path.components().any(|c| {
-            matches!(
-                c,
-                std::path::Component::ParentDir
-                    | std::path::Component::RootDir
-                    | std::path::Component::Prefix(_)
-            )
-        }) {
-            anyhow::bail!("invalid path component in reference link: {}", rel_str);
+        None => {
+            if path_str.is_empty() {
+                anyhow::bail!("empty path in reference link");
+            }
+            (path_str, false)
         }
-        let absolute_path = references_root.join(rel_path);
-        if absolute_path.exists() {
-            return Ok(LinkCheckResult::Valid);
-        }
-        return Ok(if skip_missing_references {
-            LinkCheckResult::Skipped
-        } else {
-            LinkCheckResult::Broken
-        });
-    }
+    };
 
-    let rel_path = Path::new(path_str);
+    let rel_path = Path::new(rel_str);
     if rel_path.is_absolute()
         || rel_path.components().any(|c| {
             matches!(
@@ -265,25 +255,28 @@ fn check_file_url(
             )
         })
     {
-        anyhow::bail!("invalid path component in reference link: {}", path_str);
+        anyhow::bail!("invalid path component in reference link: {}", rel_str);
     }
     let absolute_path = references_root.join(rel_path);
 
-    // symlink containment: a resolvable target must stay under the root.
-    if absolute_path.exists() {
-        if let (Ok(canon), Ok(root_canon)) =
-            (absolute_path.canonicalize(), references_root.canonicalize())
-        {
-            if !canon.starts_with(&root_canon) {
-                return Ok(LinkCheckResult::Broken);
-            }
-        }
+    if !absolute_path.exists() {
+        return Ok(if is_external_reference && skip_missing_references {
+            LinkCheckResult::Skipped
+        } else {
+            LinkCheckResult::Broken
+        });
     }
 
-    // Check if path exists (file or directory)
-    if absolute_path.exists() {
-        Ok(LinkCheckResult::Valid)
-    } else {
-        Ok(LinkCheckResult::Broken)
+    // Fail-closed symlink containment: every resolvable target must stay under references_root.
+    let canon = absolute_path
+        .canonicalize()
+        .with_context(|| format!("canonicalizing reference link: {}", rel_str))?;
+    let root_canon = references_root
+        .canonicalize()
+        .with_context(|| format!("canonicalizing references root: {}", references_root.display()))?;
+    if !canon.starts_with(&root_canon) {
+        anyhow::bail!("reference link escapes references root: {}", rel_str);
     }
+
+    Ok(LinkCheckResult::Valid)
 }

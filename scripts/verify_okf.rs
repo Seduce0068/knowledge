@@ -38,16 +38,53 @@ struct Generated {
 }
 
 
-/// file:// URL を解決する。`<home>/references/` と `~/references/` プレフィックスは
-/// REFERENCES_ROOT 配下へ解決し、その他の形式は従来どおりそのまま使う（check_links と同一規則）。
-fn resolve_file_url(path_str: &str, references_root: &std::path::Path) -> PathBuf {
-    if let Some(rel) = path_str
+/// file:// URL を解決し、references_root 配下に収まることを検証する（check_links と同一規則）。
+fn resolve_file_url(path_str: &str, references_root: &Path) -> Result<PathBuf> {
+    let rel_str = match path_str
         .strip_prefix("<home>/references/")
         .or_else(|| path_str.strip_prefix("~/references/"))
     {
-        return references_root.join(rel);
+        Some(rel) => {
+            if rel.is_empty() {
+                anyhow::bail!("empty relative path after references prefix");
+            }
+            rel
+        }
+        None => {
+            if path_str.is_empty() {
+                anyhow::bail!("empty path in file:// resource");
+            }
+            path_str
+        }
+    };
+
+    let rel_path = Path::new(rel_str);
+    if rel_path.is_absolute()
+        || rel_path.components().any(|c| {
+            matches!(
+                c,
+                std::path::Component::ParentDir
+                    | std::path::Component::RootDir
+                    | std::path::Component::Prefix(_)
+            )
+        })
+    {
+        anyhow::bail!("invalid path component in reference link: {}", rel_str);
     }
-    PathBuf::from(path_str)
+
+    let candidate = references_root.join(rel_path);
+    if candidate.exists() {
+        let canon = candidate
+            .canonicalize()
+            .with_context(|| format!("canonicalizing reference link: {}", rel_str))?;
+        let root_canon = references_root
+            .canonicalize()
+            .with_context(|| format!("canonicalizing references root: {}", references_root.display()))?;
+        if !canon.starts_with(&root_canon) {
+            anyhow::bail!("reference link escapes references root: {}", rel_str);
+        }
+    }
+    Ok(candidate)
 }
 
 fn main() -> Result<()> {
@@ -64,14 +101,21 @@ fn main() -> Result<()> {
         .context("set KNOWLEDGE_ROOT or pass the knowledge root as the first argument")?;
 
     let references_root = std::env::var_os("REFERENCES_ROOT")
+        .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| knowledge_root.join("../references"));
+        .unwrap_or_else(|| {
+            knowledge_root
+                .parent()
+                .map(|parent| parent.join("references"))
+                .unwrap_or_else(|| knowledge_root.join("references"))
+        });
 
     let mut total_files = 0;
     let mut errors = Vec::new();
     let mut warnings = Vec::new();
 
     for entry in WalkDir::new(&knowledge_root)
+        .sort_by_file_name()
         .into_iter()
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|ext| ext == "md"))
@@ -203,16 +247,27 @@ fn main() -> Result<()> {
                         None
                     }
                 }) {
-                    if resource_val.starts_with("file://") {
-                        let path_str = resource_val.strip_prefix("file://").unwrap();
-                        let check_path = resolve_file_url(path_str, &references_root);
-                        if !check_path.exists() {
-                            warnings.push(format!(
-                                "{} : sources[{}].resource '{}' not found locally",
-                                rel_path.display(),
-                                idx,
-                                resource_val
-                            ));
+                    if let Some(path_str) = resource_val.strip_prefix("file://") {
+                        match resolve_file_url(path_str, &references_root) {
+                            Ok(check_path) => {
+                                if !check_path.exists() {
+                                    warnings.push(format!(
+                                        "{} : sources[{}].resource '{}' not found locally",
+                                        rel_path.display(),
+                                        idx,
+                                        resource_val
+                                    ));
+                                }
+                            }
+                            Err(err) => {
+                                errors.push(format!(
+                                    "{} : sources[{}].resource '{}' invalid ({})",
+                                    rel_path.display(),
+                                    idx,
+                                    resource_val,
+                                    err
+                                ));
+                            }
                         }
                     }
                 }
