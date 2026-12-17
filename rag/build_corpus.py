@@ -82,7 +82,7 @@ def split_frontmatter(path: Path) -> tuple[dict, str]:
 def main() -> int:
     CORPUS_ROOT.mkdir(parents=True, exist_ok=True)
     sources = discover_sources()
-    existing = {str(p.relative_to(CORPUS_ROOT)) for p in CORPUS_ROOT.rglob("*.md")}
+    existing = {p.relative_to(CORPUS_ROOT).as_posix() for p in CORPUS_ROOT.rglob("*.md")}
     for stale in sorted(existing - set(sources)):
         (CORPUS_ROOT / stale).unlink()
         print(f"removed stale corpus file: {stale}")

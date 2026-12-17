@@ -99,6 +99,7 @@ fn main() -> Result<()> {
     for entry in WalkDir::new(&knowledge_root)
         .sort_by_file_name()
         .into_iter()
+        .filter_entry(|e| e.file_name().to_str() != Some(".git"))
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|ext| ext == "md"))
     {
@@ -279,4 +280,25 @@ fn check_file_url(
     }
 
     Ok(LinkCheckResult::Valid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_file_url_respects_skip_flag_and_blocks_traversal() {
+        let missing_root = Path::new("/tmp/nonexistent-refs-root-test");
+        assert_eq!(
+            check_file_url("file://<home>/references/foo/bar.md", missing_root, true).unwrap(),
+            LinkCheckResult::Skipped
+        );
+        assert_eq!(
+            check_file_url("file://<home>/references/foo/bar.md", missing_root, false).unwrap(),
+            LinkCheckResult::Broken
+        );
+        assert!(
+            check_file_url("file://<home>/references/../../etc/passwd", missing_root, true).is_err()
+        );
+    }
 }

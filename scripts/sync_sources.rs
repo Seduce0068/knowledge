@@ -9,7 +9,7 @@
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -20,8 +20,11 @@ use walkdir::WalkDir;
 struct SourceEntry {
     id: String,
     resource: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     author: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     last_modified: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     usage_count: Option<u64>,
@@ -42,14 +45,23 @@ struct UsageWindow {
 struct Frontmatter {
     #[serde(rename = "type")]
     type_: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     resource: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     tags: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     generated: Option<Generated>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     verified: Option<serde_yaml::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     stale_after: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     sources: Option<Vec<SourceEntry>>,
     // Allow extra fields in deterministic key order on rewrite
     #[serde(flatten)]
@@ -115,6 +127,7 @@ fn main() -> Result<()> {
     for entry in WalkDir::new(&knowledge_root)
         .sort_by_file_name()
         .into_iter()
+        .filter_entry(|e| e.file_name().to_str() != Some(".git"))
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|ext| ext == "md"))
     {
@@ -250,11 +263,7 @@ fn process_file(
     Ok(skipped_sources)
 }
 
-/// Write `content` to `path` atomically.
-///
-/// The data is written to a temporary file in the same directory, flushed to
-/// disk, and then renamed over the destination. A crash or error therefore
-/// leaves either the old file or the complete new file, never a partial write.
+/// Write `content` to `path` atomically using `create_new` for the temp file.
 fn write_atomic(path: &Path, content: &str) -> Result<()> {
     let parent = path
         .parent()
@@ -275,7 +284,10 @@ fn write_atomic(path: &Path, content: &str) -> Result<()> {
     ));
 
     let result = (|| -> Result<()> {
-        let mut file = fs::File::create(&temp_path)
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)
             .with_context(|| format!("Creating {}", temp_path.display()))?;
         file.write_all(content.as_bytes())
             .with_context(|| format!("Writing {}", temp_path.display()))?;
@@ -412,4 +424,36 @@ fn find_git_root(path: &Path) -> Result<PathBuf> {
         }
     }
     anyhow::bail!("No .git directory found for {}", path.display())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frontmatter_roundtrip_omits_none_fields_and_preserves_unknown_keys() {
+        let yaml = r#"
+type: Skill
+title: Test
+sources:
+  - id: s1
+    resource: /concepts/a.md
+    custom_key: keep_me
+"#;
+        let fm: Frontmatter = serde_yaml::from_str(yaml).unwrap();
+        let serialized = serde_yaml::to_string(&fm).unwrap();
+        assert!(serialized.contains("custom_key: keep_me"));
+        assert!(!serialized.contains("null"));
+        assert!(!serialized.contains("author:"));
+        assert!(!serialized.contains("stale_after:"));
+    }
+
+    #[test]
+    fn resolve_file_url_rejects_traversal() {
+        let root = Path::new("/tmp/refs");
+        assert!(resolve_file_url("file://<home>/references/../secret", root).is_err());
+        let ok = resolve_file_url("file://<home>/references/a/b.md", root).unwrap();
+        assert!(ok.is_external_reference);
+        assert_eq!(ok.path, root.join("a/b.md"));
+    }
 }

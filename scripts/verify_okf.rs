@@ -37,7 +37,6 @@ struct Generated {
     at: String,
 }
 
-
 /// file:// URL を解決し、references_root 配下に収まることを検証する（check_links と同一規則）。
 fn resolve_file_url(path_str: &str, references_root: &Path) -> Result<PathBuf> {
     let rel_str = match path_str
@@ -117,6 +116,7 @@ fn main() -> Result<()> {
     for entry in WalkDir::new(&knowledge_root)
         .sort_by_file_name()
         .into_iter()
+        .filter_entry(|e| e.file_name().to_str() != Some(".git"))
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().is_file() && e.path().extension().is_some_and(|ext| ext == "md"))
     {
@@ -172,11 +172,12 @@ fn main() -> Result<()> {
                 rel_path.display()
             ));
         }
-        if fm.generated.is_none() {
+        let generated_at = if fm.generated.is_none() {
             warnings.push(format!(
                 "{} : Missing 'generated' (provenance)",
                 rel_path.display()
             ));
+            None
         } else if let Some(gen) = &fm.generated {
             if gen.by.trim().is_empty() || gen.at.trim().is_empty() {
                 errors.push(format!(
@@ -185,14 +186,20 @@ fn main() -> Result<()> {
                 ));
             }
             // Validate RFC 3339 timestamp
-            if !is_rfc3339(&gen.at) {
-                errors.push(format!(
-                    "{} : 'generated.at' not RFC 3339: {}",
-                    rel_path.display(),
-                    gen.at
-                ));
+            match chrono::DateTime::parse_from_rfc3339(&gen.at) {
+                Ok(dt) => Some(dt),
+                Err(_) => {
+                    errors.push(format!(
+                        "{} : 'generated.at' not RFC 3339: {}",
+                        rel_path.display(),
+                        gen.at
+                    ));
+                    None
+                }
             }
-        }
+        } else {
+            None
+        };
         if fm.stale_after.is_none() {
             warnings.push(format!(
                 "{} : Missing 'stale_after' (freshness)",
@@ -207,11 +214,16 @@ fn main() -> Result<()> {
                 ));
             }
         }
-        if fm.verified.is_none() {
-            warnings.push(format!(
-                "{} : Missing 'verified' (trust tier unverified)",
-                rel_path.display()
-            ));
+        match &fm.verified {
+            None => {
+                warnings.push(format!(
+                    "{} : Missing 'verified' (trust tier unverified)",
+                    rel_path.display()
+                ));
+            }
+            Some(v) => {
+                validate_verified(v, generated_at, rel_path, &mut errors, &mut warnings);
+            }
         }
 
         // Sources validation
@@ -237,6 +249,24 @@ fn main() -> Result<()> {
                         rel_path.display(),
                         idx
                     ));
+                }
+
+                // Validate sources[idx].last_modified if present
+                if let Some(lm_val) = source_map.iter().find_map(|(k, v)| {
+                    if k.as_str() == Some("last_modified") {
+                        v.as_str()
+                    } else {
+                        None
+                    }
+                }) {
+                    if !is_rfc3339(lm_val) {
+                        errors.push(format!(
+                            "{} : sources[{}].last_modified not RFC 3339: {}",
+                            rel_path.display(),
+                            idx,
+                            lm_val
+                        ));
+                    }
                 }
 
                 // Validate file:// paths exist
@@ -318,6 +348,59 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+fn validate_verified(
+    verified: &serde_yaml::Value,
+    generated_at: Option<chrono::DateTime<chrono::FixedOffset>>,
+    rel_path: &Path,
+    errors: &mut Vec<String>,
+    warnings: &mut Vec<String>,
+) {
+    let Some(seq) = verified.as_sequence() else {
+        errors.push(format!("{} : 'verified' must be a sequence", rel_path.display()));
+        return;
+    };
+    for (idx, item) in seq.iter().enumerate() {
+        let Some(map) = item.as_mapping() else {
+            errors.push(format!(
+                "{} : verified[{}] must be a mapping",
+                rel_path.display(),
+                idx
+            ));
+            continue;
+        };
+        if let Some(at_str) = map.iter().find_map(|(k, v)| {
+            if k.as_str() == Some("at") {
+                v.as_str()
+            } else {
+                None
+            }
+        }) {
+            match chrono::DateTime::parse_from_rfc3339(at_str) {
+                Ok(vdt) => {
+                    if let Some(gdt) = generated_at {
+                        if vdt < gdt {
+                            warnings.push(format!(
+                                "{} : verified[{}].at ({}) precedes generated.at",
+                                rel_path.display(),
+                                idx,
+                                at_str
+                            ));
+                        }
+                    }
+                }
+                Err(_) => {
+                    errors.push(format!(
+                        "{} : verified[{}].at not RFC 3339: {}",
+                        rel_path.display(),
+                        idx,
+                        at_str
+                    ));
+                }
+            }
+        }
+    }
+}
+
 fn extract_frontmatter(content: &str) -> Result<(String, String)> {
     let content = content.strip_prefix('\u{feff}').unwrap_or(content);
     let lines: Vec<&str> = content.lines().collect();
@@ -337,4 +420,41 @@ fn extract_frontmatter(content: &str) -> Result<(String, String)> {
 fn is_rfc3339(s: &str) -> bool {
     // Basic RFC 3339 validation - must have timezone offset
     chrono::DateTime::parse_from_rfc3339(s).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extract_frontmatter_strips_utf8_bom() {
+        let doc = "\u{feff}---\ntype: Reference\n---\n# Body\n";
+        let (fm, body) = extract_frontmatter(doc).unwrap();
+        assert_eq!(fm, "type: Reference");
+        assert_eq!(body, "# Body");
+    }
+
+    #[test]
+    fn resolve_file_url_rejects_traversal_and_absolute_paths() {
+        let root = Path::new("/tmp/refs");
+        assert!(resolve_file_url("<home>/references/../etc/passwd", root).is_err());
+        assert!(resolve_file_url("/etc/passwd", root).is_err());
+        assert!(resolve_file_url("<home>/references/", root).is_err());
+        let ok = resolve_file_url("<home>/references/languages/rust/src/", root).unwrap();
+        assert_eq!(ok, root.join("languages/rust/src/"));
+    }
+
+    #[test]
+    fn validate_verified_flags_bad_timestamp_and_stale_verification() {
+        let gen_dt = chrono::DateTime::parse_from_rfc3339("2026-12-10T00:00:00+09:00").unwrap();
+        let val: serde_yaml::Value = serde_yaml::from_str(
+            "- by: human:test\n  at: 2026-12-01T00:00:00+09:00\n- by: human:test\n  at: not-a-date\n",
+        )
+        .unwrap();
+        let mut errors = Vec::new();
+        let mut warnings = Vec::new();
+        validate_verified(&val, Some(gen_dt), Path::new("doc.md"), &mut errors, &mut warnings);
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(errors.len(), 1);
+    }
 }
