@@ -123,11 +123,20 @@ fn main() -> Result<()> {
         let path = entry.path();
         let rel_path = path.strip_prefix(&knowledge_root)?;
 
-        // ルートの特別ファイルと RAG 用生成コーパス（frontmatter 除去済み）は除外する。
-        if rel_path == Path::new("index.md")
-            || rel_path == Path::new("log.md")
-            || rel_path.starts_with("rag/corpus")
-        {
+        // RAG 用生成コーパス（frontmatter 除去済み）は除外する。
+        if rel_path.starts_with("rag/corpus") {
+            continue;
+        }
+
+        // ルートの予約ファイル（index.md / log.md）は OKF v0.3 §11.3 に従い
+        // フロントマターを持たず、H1 見出しで始まることを検証する。
+        if rel_path == Path::new("index.md") || rel_path == Path::new("log.md") {
+            total_files += 1;
+            let content =
+                fs::read_to_string(path).with_context(|| format!("Reading {}", path.display()))?;
+            if let Err(msg) = validate_reserved_file(&content) {
+                errors.push(format!("{} : {}", rel_path.display(), msg));
+            }
             continue;
         }
 
@@ -401,6 +410,24 @@ fn validate_verified(
     }
 }
 
+fn validate_reserved_file(content: &str) -> Result<(), String> {
+    let content = content.strip_prefix('\u{feff}').unwrap_or(content);
+    let mut lines = content.lines();
+    if let Some(first_raw) = lines.next() {
+        if first_raw.trim_end() == "---" {
+            return Err("Reserved file must not have YAML frontmatter (OKF v0.3 §11.3)".to_string());
+        }
+    }
+    let first_non_empty = content
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("");
+    if !first_non_empty.starts_with("# ") {
+        return Err("Reserved file must start with an H1 heading ('# ')".to_string());
+    }
+    Ok(())
+}
+
 fn extract_frontmatter(content: &str) -> Result<(String, String)> {
     let content = content.strip_prefix('\u{feff}').unwrap_or(content);
     let lines: Vec<&str> = content.lines().collect();
@@ -456,5 +483,13 @@ mod tests {
         validate_verified(&val, Some(gen_dt), Path::new("doc.md"), &mut errors, &mut warnings);
         assert_eq!(warnings.len(), 1);
         assert_eq!(errors.len(), 1);
+    }
+
+    #[test]
+    fn validate_reserved_file_rejects_frontmatter_and_missing_h1() {
+        assert!(validate_reserved_file("# Index\n\nBody\n").is_ok());
+        assert!(validate_reserved_file("\u{feff}# Log\n").is_ok());
+        assert!(validate_reserved_file("---\ntype: Index\n---\n# Index\n").is_err());
+        assert!(validate_reserved_file("## Not H1\n").is_err());
     }
 }

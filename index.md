@@ -7,6 +7,7 @@ This bundle organizes curated reference material from `~/references/` (read-only
 - [concepts/](concepts/) — Domain knowledge concepts (specifications, references, guides)
 - [skills/](skills/) — Agent skill definitions (OKF `type: Skill`)
 - [rag/README.md](rag/README.md) — RAG corpus generation and evaluation playbook
+- [AGENTS.md](AGENTS.md) — Repository layout, OKF frontmatter conventions, and local verification steps
 
 ## Top-Level Concept Index
 

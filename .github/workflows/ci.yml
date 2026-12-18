@@ -182,6 +182,14 @@ jobs:
           cd knowledge
           rust-script scripts/sync_sources.rs --skip-missing-references
 
+      - name: Install PyYAML for corpus sync
+        run: python3 -m pip install --quiet "pyyaml==6.0.2"
+
+      - name: Rebuild RAG corpus and manifest
+        run: |
+          cd knowledge
+          python3 rag/build_corpus.py
+
       - name: Commit changes
         run: |
           cd knowledge

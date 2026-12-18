@@ -124,13 +124,22 @@ fn main() -> Result<()> {
 
         if let Some(sources) = fm.sources {
             for source in sources {
-                if source.resource.starts_with("file://") {
+                let check_res = if source.resource.starts_with("file://") {
                     total_links += 1;
-                    match check_file_url(
+                    Some(check_file_url(
                         &source.resource,
                         &references_root,
                         skip_missing_references,
-                    ) {
+                    ))
+                } else if source.resource.starts_with('/') {
+                    total_links += 1;
+                    Some(check_in_bundle_path(&source.resource, &knowledge_root))
+                } else {
+                    None
+                };
+
+                if let Some(result) = check_res {
+                    match result {
                         Ok(LinkCheckResult::Valid) => {
                             valid_links += 1;
                         }
@@ -177,7 +186,7 @@ fn main() -> Result<()> {
     }
 
     println!("\n=== Link Check Summary ===");
-    println!("Total file:// links: {}", total_links);
+    println!("Total local/in-bundle links: {}", total_links);
     println!("✅ Valid: {}", valid_links);
     if skipped_links > 0 {
         println!("⏭️  Skipped: {}", skipped_links);
@@ -282,6 +291,42 @@ fn check_file_url(
     Ok(LinkCheckResult::Valid)
 }
 
+fn check_in_bundle_path(resource: &str, knowledge_root: &Path) -> Result<LinkCheckResult> {
+    let rel_str = resource
+        .strip_prefix('/')
+        .context("Not an in-bundle /... path")?;
+    if rel_str.is_empty() {
+        anyhow::bail!("empty in-bundle path");
+    }
+    let rel_path = Path::new(rel_str);
+    if rel_path.is_absolute()
+        || rel_path.components().any(|c| {
+            matches!(
+                c,
+                std::path::Component::ParentDir
+                    | std::path::Component::RootDir
+                    | std::path::Component::Prefix(_)
+            )
+        })
+    {
+        anyhow::bail!("invalid path component in in-bundle link: {}", resource);
+    }
+    let candidate = knowledge_root.join(rel_path);
+    if !candidate.exists() {
+        return Ok(LinkCheckResult::Broken);
+    }
+    let canon = candidate
+        .canonicalize()
+        .with_context(|| format!("canonicalizing in-bundle link: {}", resource))?;
+    let root_canon = knowledge_root
+        .canonicalize()
+        .with_context(|| format!("canonicalizing knowledge root: {}", knowledge_root.display()))?;
+    if !canon.starts_with(&root_canon) {
+        anyhow::bail!("in-bundle link escapes knowledge root: {}", resource);
+    }
+    Ok(LinkCheckResult::Valid)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -300,5 +345,26 @@ mod tests {
         assert!(
             check_file_url("file://<home>/references/../../etc/passwd", missing_root, true).is_err()
         );
+    }
+
+    #[test]
+    fn check_in_bundle_path_validates_existence_and_blocks_traversal() {
+        let root = std::env::temp_dir().join(format!("knowledge-link-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("concepts")).unwrap();
+        fs::write(root.join("concepts/sample.md"), "# sample\n").unwrap();
+
+        assert_eq!(
+            check_in_bundle_path("/concepts/sample.md", &root).unwrap(),
+            LinkCheckResult::Valid
+        );
+        assert_eq!(
+            check_in_bundle_path("/concepts/missing.md", &root).unwrap(),
+            LinkCheckResult::Broken
+        );
+        assert!(check_in_bundle_path("/../etc/passwd", &root).is_err());
+        assert!(check_in_bundle_path("/", &root).is_err());
+
+        let _ = fs::remove_dir_all(&root);
     }
 }
