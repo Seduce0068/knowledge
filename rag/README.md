@@ -17,7 +17,7 @@ stale_after: "2027-02-28T00:00:00+09:00"
 # knowledge / references の RAG 版
 
 `~/knowledge` の知見を、質問すると関連する文章を探してくれる形にしたもの。
-検索エンジンは `~/document/deepseek-harness/default-workspace/rag_poc/` を使う。
+検索エンジンは `${RAG_POC_DIR}`（例: `/path/to/rag_poc`）を使う。
 
 ## 対象
 
@@ -37,7 +37,7 @@ stale_after: "2027-02-28T00:00:00+09:00"
 ```bash
 python3 ~/knowledge/rag/build_corpus.py
 
-cd ~/document/deepseek-harness/default-workspace/rag_poc
+cd "${RAG_POC_DIR:-/path/to/rag_poc}"
 export RAG_CORPUS_DIR=~/knowledge/rag/corpus
 export RAG_COLLECTION=knowledge_concepts
 export RAG_ALLOW_EXTERNAL_CORPUS=1
