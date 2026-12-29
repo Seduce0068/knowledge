@@ -1,3 +1,19 @@
+---
+type: Reference
+title: "knowledge — OKF Knowledge Bundle"
+description: "Entry point for the Seduce0068/knowledge OKF bundle: repository scope, document index, local verification, and license."
+tags:
+  - knowledge
+  - okf
+  - documentation
+generated:
+  by: agent:dsh
+  at: "2026-12-29T15:23:20+09:00"
+verified: []
+status: stable
+stale_after: "2027-06-29T00:00:00+09:00"
+---
+
 # knowledge
 
 `Seduce0068/knowledge` is a public OKF knowledge bundle for curated reference material and agent-consumable notes.
